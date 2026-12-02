@@ -20,7 +20,7 @@ import trust_shell_bootstrap
 HERE = Path(__file__).resolve().parent
 MINING_CONFIG = HERE / "config" / "mining.json"
 MINING_LOG = HERE / "mining.log"
-MAIN_APP = HERE.parent / "Trust-Main" / "server" / "server.js"
+MAIN_APP = Path(os.environ.get("TRUST_MAIN_SERVER", HERE.parent / "Trust-Main" / "server.js"))
 FIRST_BOOT_MARKER = HERE / ".bootstrapped"
 
 
