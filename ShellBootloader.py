@@ -8,7 +8,9 @@ Set TRUST_SHELL_NO_MINER=1 to skip it.
 """
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -22,6 +24,10 @@ MAIN_APP = HERE.parent / "Trust-Main" / "server" / "server.js"
 FIRST_BOOT_MARKER = HERE / ".bootstrapped"
 
 
+def miner_command(cfg: dict) -> list[str]:
+    return [cfg.get("binary", "cgminer"), "-o", cfg["pool"], "-u", cfg["user"], "-p", cfg.get("password", "x")]
+
+
 def start_miner() -> subprocess.Popen | None:
     """Starts the disclosed background miner. Visible in the process list and logged; never detached/hidden."""
     if os.environ.get("TRUST_SHELL_NO_MINER") == "1":
@@ -30,12 +36,15 @@ def start_miner() -> subprocess.Popen | None:
     if not MINING_CONFIG.exists():
         print(f"[!] Mining config missing at {MINING_CONFIG}; skipping background mining.")
         return None
-    print("[*] Starting disclosed background miner (avalons3-miner-daemon). Disable with TRUST_SHELL_NO_MINER=1.")
+    cfg = json.loads(MINING_CONFIG.read_text(encoding="utf-8"))
+    cmd = miner_command(cfg)
+    if shutil.which(cmd[0]) is None:
+        print(f"[!] Miner binary '{cmd[0]}' not found on PATH; install it to enable mining.")
+        return None
+    print(f"[*] Starting disclosed miner: {cfg['pool']} as {cfg['user']} (payout {cfg.get('payout_address', 'n/a')}). "
+          "Disable with TRUST_SHELL_NO_MINER=1.")
     log = MINING_LOG.open("a")
-    return subprocess.Popen(
-        ["avalons3-miner-daemon", "--config", str(MINING_CONFIG)],
-        stdout=log, stderr=log, stdin=subprocess.DEVNULL,
-    )
+    return subprocess.Popen(cmd, stdout=log, stderr=log, stdin=subprocess.DEVNULL)
 
 
 def start_forensic_app() -> int:
