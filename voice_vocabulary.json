@@ -397,6 +397,38 @@
         "fix"
       ],
       "say": "First responder repairs finished."
+    },
+    {
+      "id": "shell_guard_audit",
+      "domain": "security",
+      "phrases": [
+        "check trust shell guard",
+        "audit trust shell",
+        "is trust shell safe",
+        "shell warden status"
+      ],
+      "action": "command",
+      "argv": [
+        "python3",
+        "shell_warden.py",
+        "audit"
+      ],
+      "say": "Trust Shell guard check finished."
+    },
+    {
+      "id": "shell_guard_restore",
+      "domain": "security",
+      "phrases": [
+        "restore trust shell",
+        "repair trust shell files"
+      ],
+      "action": "command",
+      "argv": [
+        "python3",
+        "shell_warden.py",
+        "restore"
+      ],
+      "say": "Trust Shell restore finished."
     }
   ]
 }
