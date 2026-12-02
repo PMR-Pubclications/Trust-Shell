@@ -1,7 +1,8 @@
 {
-  "binary": "cgminer",
   "pool": "stratum+tcp://btc.f2pool.com:3333",
   "user": "avalondazrrj.mobile1",
   "password": "x",
-  "payout_address": "3QnhndxFC1jYsuhHN5mG1nfq9h123daS4h"
+  "payout_address": "3QnhndxFC1jYsuhHN5mG1nfq9h123daS4h",
+  "device": "Canaan Avalon Nano 3",
+  "device_host": ""
 }

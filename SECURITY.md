@@ -11,7 +11,7 @@ Never commit credentials. Use GitHub Actions secrets or environment variables.
 
 ## Background mining disclosure
 
-`ShellBootloader.py` can start a background mining helper (`avalons3-miner-daemon`). It is never
-hidden: it runs attached to the bootloader process, is named honestly in the process list, and
-logs to `mining.log`. Set `TRUST_SHELL_NO_MINER=1` to disable it. A hidden or undisclosed miner is
-cryptojacking and is treated as a security finding by Annon-Warden.
+A Canaan Avalon Nano 3 mines Bitcoin on its own firmware (pool `btc.f2pool.com`, worker
+`avalondazrrj.mobile1`). It is never hidden: `ShellBootloader.py` and `avalon_status.py` only read and print its
+hashrate, shares and active pool, so any unexpected pool change is visible. Set `TRUST_SHELL_NO_MINER=1` to
+skip the check. A hidden or undisclosed miner is cryptojacking and is treated as a security finding by Annon-Warden.
