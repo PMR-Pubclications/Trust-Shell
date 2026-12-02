@@ -1,122 +1,285 @@
 {
   "version": 1,
-  "wake_words": ["hey annon", "hey anon", "annon", "anon", "computer"],
-  "confirm_words": ["yes", "confirm", "do it", "affirmative", "proceed"],
-  "cancel_words": ["no", "cancel", "stop", "negative", "never mind"],
+  "wake_words": [
+    "hey annon",
+    "hey anon",
+    "annon",
+    "anon",
+    "computer"
+  ],
+  "confirm_words": [
+    "yes",
+    "confirm",
+    "do it",
+    "affirmative",
+    "proceed"
+  ],
+  "cancel_words": [
+    "no",
+    "cancel",
+    "stop",
+    "negative",
+    "never mind"
+  ],
   "fuzzy_cutoff": 0.82,
   "intents": [
     {
       "id": "help",
       "domain": "system",
-      "phrases": ["help", "what can i say", "list commands", "what can you do"],
+      "phrases": [
+        "help",
+        "what can i say",
+        "list commands",
+        "what can you do"
+      ],
       "action": "help",
       "say": "You can ask about microphones, cameras, acoustics, video, security, ballistics, engineering, or say repeat."
     },
     {
       "id": "repeat",
       "domain": "system",
-      "phrases": ["repeat", "say that again", "repeat that"],
+      "phrases": [
+        "repeat",
+        "say that again",
+        "repeat that"
+      ],
       "action": "repeat",
       "say": ""
     },
     {
       "id": "vocabulary",
       "domain": "system",
-      "phrases": ["list vocabulary", "read vocabulary", "what words do you know"],
+      "phrases": [
+        "list vocabulary",
+        "read vocabulary",
+        "what words do you know"
+      ],
       "action": "vocabulary",
       "say": ""
     },
     {
       "id": "sensor_status",
       "domain": "camera",
-      "phrases": ["sensor status", "camera status", "microphone status", "are the cameras on", "are the microphones on", "is the mic on", "is the camera on", "check sensors"],
+      "phrases": [
+        "sensor status",
+        "camera status",
+        "microphone status",
+        "are the cameras on",
+        "are the microphones on",
+        "is the mic on",
+        "is the camera on",
+        "check sensors"
+      ],
       "action": "sensor_status",
       "say": ""
     },
     {
       "id": "sensor_off_report",
       "domain": "security",
-      "phrases": ["any sensors off", "were the cameras turned off", "were the microphones turned off", "report sensor outages", "who turned off the camera", "who turned off the microphone"],
+      "phrases": [
+        "any sensors off",
+        "were the cameras turned off",
+        "were the microphones turned off",
+        "report sensor outages",
+        "who turned off the camera",
+        "who turned off the microphone"
+      ],
       "action": "sensor_off_report",
       "say": ""
     },
     {
       "id": "audio_check",
       "domain": "audio",
-      "phrases": ["check audio", "audio check", "test microphone", "test the microphone", "check microphone", "mic check"],
+      "phrases": [
+        "check audio",
+        "audio check",
+        "test microphone",
+        "test the microphone",
+        "check microphone",
+        "mic check"
+      ],
       "action": "audio_check",
       "say": ""
     },
     {
       "id": "acoustics_check",
       "domain": "acoustics",
-      "phrases": ["check acoustics", "acoustics check", "check noise cancellation", "test echo cancellation", "check adaptive filter"],
+      "phrases": [
+        "check acoustics",
+        "acoustics check",
+        "check noise cancellation",
+        "test echo cancellation",
+        "check adaptive filter"
+      ],
       "action": "acoustics_check",
       "say": ""
     },
     {
       "id": "camera_check",
       "domain": "camera",
-      "phrases": ["check camera", "camera check", "test camera", "test the camera", "check video"],
+      "phrases": [
+        "check camera",
+        "camera check",
+        "test camera",
+        "test the camera",
+        "check video"
+      ],
       "action": "camera_check",
       "say": ""
     },
     {
       "id": "video_check",
       "domain": "video",
-      "phrases": ["check video engine", "video engine status", "audio video engine status", "check the engine"],
+      "phrases": [
+        "check video engine",
+        "video engine status",
+        "audio video engine status",
+        "check the engine"
+      ],
       "action": "engine_check",
       "say": ""
     },
     {
       "id": "ballistics_check",
       "domain": "ballistics",
-      "phrases": ["check ballistics", "ballistics status", "verify ballistics", "is ballistics working"],
+      "phrases": [
+        "check ballistics",
+        "ballistics status",
+        "verify ballistics",
+        "is ballistics working"
+      ],
       "action": "command",
-      "argv": ["python3", "engineering_bot.py", "ballistics"],
+      "argv": [
+        "python3",
+        "engineering_bot.py",
+        "ballistics"
+      ],
       "say": "Ballistics check finished."
     },
     {
       "id": "engineering_audit",
       "domain": "engineering",
-      "phrases": ["run audit", "audit the project", "engineering audit", "check the code"],
+      "phrases": [
+        "run audit",
+        "audit the project",
+        "engineering audit",
+        "check the code"
+      ],
       "action": "command",
-      "argv": ["python3", "engineering_bot.py", "audit"],
+      "argv": [
+        "python3",
+        "engineering_bot.py",
+        "audit"
+      ],
       "say": "Engineering audit finished."
     },
     {
       "id": "security_scan",
       "domain": "security",
-      "phrases": ["run security scan", "security scan", "scan for problems", "check security"],
+      "phrases": [
+        "run security scan",
+        "security scan",
+        "scan for problems",
+        "check security"
+      ],
       "action": "command",
-      "argv": ["python3", "security_bot.py", "scan"],
+      "argv": [
+        "python3",
+        "security_bot.py",
+        "scan"
+      ],
       "say": "Security scan finished."
     },
     {
       "id": "voice_audit",
       "domain": "system",
-      "phrases": ["check voice commands", "audit voice", "voice audit", "check the vocabulary"],
+      "phrases": [
+        "check voice commands",
+        "audit voice",
+        "voice audit",
+        "check the vocabulary"
+      ],
       "action": "command",
-      "argv": ["python3", "voice_bot.py", "audit"],
+      "argv": [
+        "python3",
+        "voice_bot.py",
+        "audit"
+      ],
       "say": "Voice audit finished."
     },
     {
       "id": "fix_voice",
       "domain": "system",
-      "phrases": ["fix voice commands", "repair voice", "fix the vocabulary"],
+      "phrases": [
+        "fix voice commands",
+        "repair voice",
+        "fix the vocabulary"
+      ],
       "action": "command",
-      "argv": ["python3", "voice_bot.py", "fix", "--no-push"],
+      "argv": [
+        "python3",
+        "voice_bot.py",
+        "fix",
+        "--no-push"
+      ],
       "confirm": true,
       "say": "Voice repair finished locally."
     },
     {
       "id": "fix_everything",
       "domain": "engineering",
-      "phrases": ["fix everything", "fix all problems", "repair all repositories"],
+      "phrases": [
+        "fix everything",
+        "fix all problems",
+        "repair all repositories"
+      ],
       "action": "command",
-      "argv": ["python3", "engineering_bot.py", "fix-all", "--no-push"],
+      "argv": [
+        "python3",
+        "engineering_bot.py",
+        "fix-all",
+        "--no-push"
+      ],
       "confirm": true,
       "say": "Repair finished locally. Nothing was pushed."
+    },
+    {
+      "id": "read_screen",
+      "domain": "screen",
+      "phrases": [
+        "read the screen",
+        "read screen",
+        "read my screen",
+        "what is on the screen",
+        "what's on the screen",
+        "read this to me"
+      ],
+      "action": "read_screen",
+      "say": ""
+    },
+    {
+      "id": "read_selection",
+      "domain": "screen",
+      "phrases": [
+        "read selection",
+        "read the selection",
+        "read clipboard",
+        "read what i copied"
+      ],
+      "action": "read_clipboard",
+      "say": ""
+    },
+    {
+      "id": "stop_reading",
+      "domain": "screen",
+      "phrases": [
+        "stop reading",
+        "be quiet",
+        "silence",
+        "quiet"
+      ],
+      "action": "stop_reading",
+      "say": ""
     }
   ]
 }

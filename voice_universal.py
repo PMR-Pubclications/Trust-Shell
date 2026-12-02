@@ -6,7 +6,8 @@ Usage:
   python3 voice_universal.py say "hey annon check camera"
   python3 voice_universal.py listen        # microphone loop; needs speech_recognition
   python3 voice_universal.py vocab
-Add --speak to read replies aloud with espeak / spd-say / say when one is installed.
+Replies are spoken aloud in listen mode (--quiet to mute); add --speak to 'say'.
+Say "read the screen" and voice_reader.py OCRs the display and reads it out; "stop reading" interrupts.
 Commands are matched exactly first, then fuzzily to tolerate recognition errors.
 Learned phrases ("learn X means Y") persist in voice_learned.json next to this file.
 """
@@ -121,6 +122,28 @@ def sensor_summary(only: Optional[str] = None) -> str:
     return f"{len(intervals)} sensor outage{'s' if len(intervals) != 1 else ''} recorded. All sensors are on now."
 
 
+def read_aloud(action: str) -> str:
+    """Reads the screen or clipboard through voice_reader.py; the text itself is the spoken reply."""
+    try:
+        sys.path.insert(0, str(HERE))
+        import voice_reader as vr
+    except ImportError:
+        return "The screen reader is not installed in this repository."
+    try:
+        if action == "stop_reading":
+            return "Stopped reading." if vr.stop() else "I was not reading anything."
+        if action == "read_screen":
+            text = vr.ocr(vr.capture_screen())
+            if not text:
+                return "I could not find any readable text on the screen."
+        else:
+            text = vr.clipboard_text()
+        vr.speak(text, wait=False)
+        return "Reading: " + text[:300]
+    except vr.ReaderError as e:
+        return str(e)
+
+
 def run_command(argv: List[str]) -> Tuple[bool, str]:
     if not (HERE / argv[1]).exists():
         return False, f"{argv[1]} is not available in this repository."
@@ -153,6 +176,8 @@ def perform(intent: Dict[str, Any], history: List[str]) -> str:
         return component_check("camera", "Camera")
     if action == "engine_check":
         return component_check("engine", "Audio video engine")
+    if action in ("read_screen", "read_clipboard", "stop_reading"):
+        return read_aloud(action)
     if action == "command":
         ok, last = run_command(intent["argv"])
         return (intent.get("say") or "Done.") + ("" if ok else " It reported a problem: " + last)
@@ -198,10 +223,15 @@ class Session:
 
 
 def speak(text: str) -> None:
-    for tool in ("espeak-ng", "espeak", "spd-say", "say"):
-        if shutil.which(tool):
-            subprocess.run([tool, text], capture_output=True)
-            return
+    try:
+        sys.path.insert(0, str(HERE))
+        import voice_reader as vr
+        vr.speak(text)
+    except Exception:
+        for tool in ("espeak-ng", "espeak", "spd-say", "say"):
+            if shutil.which(tool):
+                subprocess.run([tool, text], capture_output=True)
+                return
 
 
 def listen_loop(session: Session, aloud: bool) -> None:
@@ -226,7 +256,7 @@ def listen_loop(session: Session, aloud: bool) -> None:
             print(f"> {heard}")
             reply = session.hear(heard)
             print(reply)
-            if aloud:
+            if aloud and not reply.startswith("Reading: "):
                 speak(reply)
 
 
@@ -235,6 +265,7 @@ def main() -> None:
     p.add_argument("command", choices=["say", "listen", "vocab"])
     p.add_argument("text", nargs="*")
     p.add_argument("--speak", action="store_true")
+    p.add_argument("--quiet", action="store_true", help="listen mode: print replies without speaking them")
     p.add_argument("--yes", action="store_true", help="auto-confirm commands that ask for confirmation")
     a = p.parse_args()
     s = Session()
@@ -247,10 +278,10 @@ def main() -> None:
         if a.yes and s.pending:
             reply = s.hear("yes")
             print(reply)
-        if a.speak:
+        if a.speak and not reply.startswith("Reading: "):
             speak(reply)
     else:
-        listen_loop(s, a.speak)
+        listen_loop(s, not a.quiet)
 
 
 if __name__ == "__main__":
