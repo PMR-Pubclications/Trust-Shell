@@ -1,5 +1,5 @@
 {
-  "commit": "be84cec4265ed33cceb8e7c14b3546090c3f166d",
+  "commit": "f350b8173b6b9df60825dd388aeca8434d2bde64",
   "files": {
     ".github/CODEOWNERS": {
       "sha256": "059d923e188e3f9346574e085a4acb88815f39740e497c37983034286e2f7338"
@@ -8,10 +8,13 @@
       "sha256": "5ca2654c68556dc621df774fe1bd54952d15ae036a72887579ec76048bde58f9"
     },
     "ShellBootloader.py": {
-      "sha256": "b4920ff71d13ccd7a94d19a240b21d2ed114f5a49b492d7d68068d4cb59c70d6"
+      "sha256": "0a76315a6bde9f80c9443e6e72f85be083e33584e0c1ec821631ee71aa550e3b"
+    },
+    "avalon_status.py": {
+      "sha256": "b32b32df67158fd1a00d741345c2f13b620e2a7cb3971e7706adbdbe902b6013"
     },
     "config/mining.json": {
-      "sha256": "f1f7d7c5424632fd01efb975ecca9308e9ed7af1d5420b006a6bf487cf86de3e"
+      "sha256": "1b56b71d9f14e4931f534b20c84b676c7dfe33f19e427a44a6126af2819494d1"
     },
     "trust_shell_bootstrap.py": {
       "sha256": "51f91bfc61c098166c5cfbabe31e63a4804d932e749587b620e886f28a6f88fe"
