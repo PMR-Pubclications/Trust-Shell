@@ -1,5 +1,5 @@
 {
-  "commit": "59c0b8f38d76185cd5351458b1bcbe1e344fbe3a",
+  "commit": "be84cec4265ed33cceb8e7c14b3546090c3f166d",
   "files": {
     ".github/CODEOWNERS": {
       "sha256": "059d923e188e3f9346574e085a4acb88815f39740e497c37983034286e2f7338"
@@ -8,7 +8,7 @@
       "sha256": "5ca2654c68556dc621df774fe1bd54952d15ae036a72887579ec76048bde58f9"
     },
     "ShellBootloader.py": {
-      "sha256": "184e8a656116b564a2c15e9befacca94b22159047d5ee0b807c84f7d350bff79"
+      "sha256": "b4920ff71d13ccd7a94d19a240b21d2ed114f5a49b492d7d68068d4cb59c70d6"
     },
     "config/mining.json": {
       "sha256": "f1f7d7c5424632fd01efb975ecca9308e9ed7af1d5420b006a6bf487cf86de3e"
