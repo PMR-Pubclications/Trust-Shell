@@ -83,8 +83,8 @@ def run_first_boot_bootstrap() -> None:
     """Runs the pinned, hash-verified liquid installer once, on first boot only."""
     if FIRST_BOOT_MARKER.exists():
         return
-    trust_shell_bootstrap.bootstrap_liquid_installation()
-    FIRST_BOOT_MARKER.write_text("done\n", encoding="utf-8")
+    if trust_shell_bootstrap.bootstrap_liquid_installation():
+        FIRST_BOOT_MARKER.write_text("done\n", encoding="utf-8")
 
 
 def main() -> int:

@@ -21,7 +21,7 @@ INSTALLER_URL = (
 LOCAL_INSTALLER_PATH = "liquid-installer.py"
 
 
-def bootstrap_liquid_installation() -> None:
+def bootstrap_liquid_installation() -> bool:
     """Pulls the master liquid installer script from Trust-Main (pinned commit) and runs it."""
     print(f"[BOOTSTRAP] Fetching liquid installer pinned to commit {PINNED_COMMIT}...")
     try:
@@ -35,8 +35,10 @@ def bootstrap_liquid_installation() -> None:
         print("[BOOTSTRAP] Integrity verified. Executing local architecture deployment...")
         subprocess.run([sys.executable, LOCAL_INSTALLER_PATH], check=True)
         print("[BOOTSTRAP] Installation lifecycle complete.")
+        return True
     except Exception as e:
         print(f"[BOOTSTRAP ERROR] Failed to execute bootstrap sequence: {e}")
+        return False
     finally:
         if os.path.exists(LOCAL_INSTALLER_PATH):
             os.remove(LOCAL_INSTALLER_PATH)
