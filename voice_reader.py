@@ -21,6 +21,18 @@ import tempfile
 from pathlib import Path
 from typing import List, Optional
 
+VENDOR = Path(__file__).resolve().parent / "tts" / "vendor"
+
+
+def use_vendor() -> None:
+    """Prefer the repo-local packages that tts/update.py keeps current."""
+    if (VENDOR / "bin").is_dir():
+        os.environ["PATH"] = str(VENDOR / "bin") + os.pathsep + os.environ.get("PATH", "")
+    if (VENDOR / "python").is_dir() and str(VENDOR / "python") not in sys.path:
+        sys.path.insert(0, str(VENDOR / "python"))
+
+
+use_vendor()
 PID_FILE = Path(tempfile.gettempdir()) / "annon_voice_reader.pid"
 MAX_CHARS = 20000
 

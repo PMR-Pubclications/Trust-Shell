@@ -280,6 +280,74 @@
       ],
       "action": "stop_reading",
       "say": ""
+    },
+    {
+      "id": "check_laws",
+      "domain": "law",
+      "phrases": [
+        "check the laws",
+        "check laws",
+        "are the laws up to date",
+        "law library status"
+      ],
+      "action": "command",
+      "argv": [
+        "python3",
+        "librarian.py",
+        "laws"
+      ],
+      "say": "Law check finished."
+    },
+    {
+      "id": "officer_flags",
+      "domain": "law",
+      "phrases": [
+        "officer flags",
+        "check officer conduct",
+        "any violations",
+        "report officer violations"
+      ],
+      "action": "command",
+      "argv": [
+        "python3",
+        "librarian.py",
+        "flags"
+      ],
+      "say": "Officer conduct check finished."
+    },
+    {
+      "id": "language_packs",
+      "domain": "language",
+      "phrases": [
+        "check language packs",
+        "check translations",
+        "language library status",
+        "install language packs"
+      ],
+      "action": "command",
+      "argv": [
+        "python3",
+        "librarian.py",
+        "languages",
+        "--fix"
+      ],
+      "say": "Language library check finished."
+    },
+    {
+      "id": "librarian_audit",
+      "domain": "law",
+      "phrases": [
+        "librarian audit",
+        "run the librarian",
+        "check the library"
+      ],
+      "action": "command",
+      "argv": [
+        "python3",
+        "librarian.py",
+        "audit"
+      ],
+      "say": "Librarian audit finished."
     }
   ]
 }
