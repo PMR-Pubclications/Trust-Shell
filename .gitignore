@@ -5,3 +5,6 @@
 *.pfx
 id_rsa
 id_ed25519
+mining.log
+.bootstrapped
+__pycache__/
