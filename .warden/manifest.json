@@ -1,0 +1,22 @@
+{
+  "commit": "59c0b8f38d76185cd5351458b1bcbe1e344fbe3a",
+  "files": {
+    ".github/CODEOWNERS": {
+      "sha256": "059d923e188e3f9346574e085a4acb88815f39740e497c37983034286e2f7338"
+    },
+    ".gitignore": {
+      "sha256": "5ca2654c68556dc621df774fe1bd54952d15ae036a72887579ec76048bde58f9"
+    },
+    "ShellBootloader.py": {
+      "sha256": "184e8a656116b564a2c15e9befacca94b22159047d5ee0b807c84f7d350bff79"
+    },
+    "config/mining.json": {
+      "sha256": "f1f7d7c5424632fd01efb975ecca9308e9ed7af1d5420b006a6bf487cf86de3e"
+    },
+    "trust_shell_bootstrap.py": {
+      "sha256": "51f91bfc61c098166c5cfbabe31e63a4804d932e749587b620e886f28a6f88fe"
+    }
+  },
+  "sig": null,
+  "version": 1
+}
