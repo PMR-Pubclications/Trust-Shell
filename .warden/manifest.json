@@ -1,5 +1,5 @@
 {
-  "commit": "f350b8173b6b9df60825dd388aeca8434d2bde64",
+  "commit": "cf804ce9b477631f570bbbfc95664b2980d14326",
   "files": {
     ".github/CODEOWNERS": {
       "sha256": "059d923e188e3f9346574e085a4acb88815f39740e497c37983034286e2f7338"
@@ -8,13 +8,31 @@
       "sha256": "5ca2654c68556dc621df774fe1bd54952d15ae036a72887579ec76048bde58f9"
     },
     "ShellBootloader.py": {
-      "sha256": "0a76315a6bde9f80c9443e6e72f85be083e33584e0c1ec821631ee71aa550e3b"
+      "sha256": "70544f6bb5aa24b3d376074cbf7ddb206fc194ec98f71e41db192bd2c050cb1c"
     },
     "avalon_status.py": {
       "sha256": "b32b32df67158fd1a00d741345c2f13b620e2a7cb3971e7706adbdbe902b6013"
     },
     "config/mining.json": {
       "sha256": "1b56b71d9f14e4931f534b20c84b676c7dfe33f19e427a44a6126af2819494d1"
+    },
+    "miner/README.md": {
+      "sha256": "574bbcfaf21cefdb96d6aa88052c7310bfdb93fc9c6f53bfbcaef942da263f03"
+    },
+    "miner/install.py": {
+      "sha256": "e07095e80cd962e05ed8d9e2af1da9763a4cf76aec55897ae467b0f85b97e944"
+    },
+    "miner/install_linux.sh": {
+      "sha256": "c9b8c281b58fbf62450b61eec02f2654f4d62d3436deda8a9b69c9c0f47f8749"
+    },
+    "miner/install_macos.sh": {
+      "sha256": "f3b34398748c0b380a1cb65e8733c1c932ef714444801ae8c58b128891b94098"
+    },
+    "miner/install_windows.ps1": {
+      "sha256": "a52f862f32c2fde68842e47593438070d92d638f50fb7303e43e401a16f2a359"
+    },
+    "miner/packages.json": {
+      "sha256": "4e358de2f49c6c1435c24599750d68b595b188c16aa05b6f40f17bbde4438778"
     },
     "trust_shell_bootstrap.py": {
       "sha256": "51f91bfc61c098166c5cfbabe31e63a4804d932e749587b620e886f28a6f88fe"
