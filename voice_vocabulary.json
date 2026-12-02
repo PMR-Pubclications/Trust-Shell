@@ -348,6 +348,55 @@
         "audit"
       ],
       "say": "Librarian audit finished."
+    },
+    {
+      "id": "check_medications",
+      "domain": "medical",
+      "phrases": [
+        "check medication conflicts",
+        "check medications",
+        "medication library status",
+        "update medication conflicts"
+      ],
+      "action": "command",
+      "argv": [
+        "python3",
+        "librarian.py",
+        "meds"
+      ],
+      "say": "Medication library check finished."
+    },
+    {
+      "id": "responder_audit",
+      "domain": "responders",
+      "phrases": [
+        "check first responder scripts",
+        "audit first responders",
+        "check fire police and ems",
+        "responder status"
+      ],
+      "action": "command",
+      "argv": [
+        "python3",
+        "first_responder_bot.py",
+        "audit"
+      ],
+      "say": "First responder check finished."
+    },
+    {
+      "id": "responder_fix",
+      "domain": "responders",
+      "phrases": [
+        "fix first responder scripts",
+        "repair first responders"
+      ],
+      "action": "command",
+      "argv": [
+        "python3",
+        "first_responder_bot.py",
+        "fix"
+      ],
+      "say": "First responder repairs finished."
     }
   ]
 }
