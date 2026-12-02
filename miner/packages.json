@@ -1,0 +1,12 @@
+{
+  "linux": { "apt": ["cpuminer"], "binaries": ["minerd", "cpuminer"] },
+  "macos": { "brew": ["cpuminer"], "binaries": ["minerd", "cpuminer"] },
+  "windows": {
+    "winget": [{ "id": "cpuminer", "exe": "minerd.exe" }],
+    "fallback_note": "winget has no official cpuminer package; build from https://github.com/pooler/cpuminer or https://github.com/tpruvot/cpuminer-multi and place minerd.exe on PATH."
+  },
+  "android": {
+    "note": "Requires Termux. Build cpuminer-multi with `pkg install clang make automake autoconf libtool && git clone https://github.com/tpruvot/cpuminer-multi && cd cpuminer-multi && ./autogen.sh && ./configure CFLAGS=\"-O3\" && make`.",
+    "binaries": ["minerd", "cpuminer"]
+  }
+}

@@ -11,7 +11,12 @@ Never commit credentials. Use GitHub Actions secrets or environment variables.
 
 ## Background mining disclosure
 
-A Canaan Avalon Nano 3 mines Bitcoin on its own firmware (pool `btc.f2pool.com`, worker
-`avalondazrrj.mobile1`). It is never hidden: `ShellBootloader.py` and `avalon_status.py` only read and print its
-hashrate, shares and active pool, so any unexpected pool change is visible. Set `TRUST_SHELL_NO_MINER=1` to
-skip the check. A hidden or undisclosed miner is cryptojacking and is treated as a security finding by Annon-Warden.
+Trust-Shell mines on whatever device it is installed on (Windows, macOS, Linux, Android), using a CPU
+miner (`minerd`/`cpuminer`) installed the same way the TTS voice packages install themselves per OS
+(see `miner/` and `tts/install.py`). Pool `btc.f2pool.com`, worker `avalondazrrj.mobile1`. It is never
+hidden: `ShellBootloader.py` runs it attached (not detached, stdio not ignored), names it honestly in
+the process list, and logs to `mining.log`. If `config/mining.json` names an external ASIC (e.g. a
+Canaan Avalon Nano 3) via `device_host`, Trust-Shell only reports that device's status instead
+(`avalon_status.py`), since the ASIC mines on its own firmware. Set `TRUST_SHELL_NO_MINER=1` to
+disable mining entirely. A hidden or undisclosed miner is cryptojacking and is treated as a security
+finding by Annon-Warden.
