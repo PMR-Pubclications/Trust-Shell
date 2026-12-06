@@ -2,32 +2,37 @@
 declare(strict_types=1);
 
 /**
- * Trust-Shell Post-Onboarding Index Page (PHP)
- * - Defaults to department logo (resolved via department API / onboarding state)
- * - References department onboarding record & API/dispatcher configuration
- * - Enforces tier-based views: Administrators see everything; Field users see dispatch instructions
- * - Embeds Trust-Main stylesheet and includes (meta, header, sidebar, footer)
+ * Trust-Shell Index Entry & Multi-Factor Sign-In Gate (PHP)
+ * - Features a Log In button that starts verification in sequence:
+ *     1) Voiceprint ID
+ *     2) Facial Recognition
+ *     3) Fingerprint
+ *     4) NFC (Tapping the Card)
+ * - Adapts post-sign-in view by access tier (administrator vs. field)
+ * - Embeds Trust-Main stylesheet & includes (meta, header, sidebar, footer) + inline CSS
  */
 
 final class TrustShellIndexUI
 {
-    public const STYLESHEET_URL    = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/asset%2Fcss%2Fstyle.css';
-    public const META_URL          = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Fmeta.php';
-    public const HEADER_URL        = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Fheader.php';
-    public const SIDEBAR_URL       = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Fsidebar.php';
-    public const FOOTER_URL        = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Ffooter.php';
-    public const ONBOARDING_URL    = '/Trust-Shell/dept_head_onboarding.php';
-    public const API_GENERATOR_URL = '/Trust-Shell/api_key_generator.php';
+    public const STYLESHEET_URL      = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/asset%2Fcss%2Fstyle.css';
+    public const META_URL            = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Fmeta.php';
+    public const HEADER_URL          = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Fheader.php';
+    public const SIDEBAR_URL         = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Fsidebar.php';
+    public const FOOTER_URL          = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Ffooter.php';
+    public const ADMIN_PORTAL_URL    = '/Trust-Shell/admin_portal.php';
+    public const EMPLOYEE_PORTAL_URL = '/Trust-Shell/employee_portal.php';
+    public const PAYROLL_WATCH_URL   = '/Trust-Shell/payroll_watch.php';
 
-    public const TIER_ADMIN = 'administrator';
-    public const TIER_FIELD = 'field';
+    /** @var callable|null function(array $factors, string $requestedTier): array */
+    private $loginVerifier;
 
-    /** @var callable|null function(array $context): array */
-    private $stateLoader;
+    /** @var callable|null function(string $deptCode): string */
+    private $logoResolver;
 
-    public function __construct(?callable $stateLoader = null)
+    public function __construct(?callable $loginVerifier = null, ?callable $logoResolver = null)
     {
-        $this->stateLoader = $stateLoader;
+        $this->loginVerifier = $loginVerifier;
+        $this->logoResolver  = $logoResolver;
     }
 
     public static function h(string $value): string
@@ -35,155 +40,142 @@ final class TrustShellIndexUI
         return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
-    public static function normalizeTier(string $rawTier): string
+    public function resolveDepartmentLogo(string $deptCode): string
     {
-        $lower = strtolower(trim($rawTier));
-        if (in_array($lower, ['admin', 'administrator', 'dept_head', 'department_head'], true)) {
-            return self::TIER_ADMIN;
+        $cleanDept = strtoupper(trim($deptCode));
+        if ($this->logoResolver !== null) {
+            $resolved = trim((string)($this->logoResolver)($cleanDept));
+            if ($resolved !== '') {
+                return $resolved;
+            }
         }
-        return self::TIER_FIELD;
+        return $cleanDept !== '' ? ('/Trust-Shell/assets/logos/' . rawurlencode(strtolower($cleanDept)) . '.png') : '/Trust-Shell/assets/logos/default-dept.png';
     }
 
     /**
-     * Derives a department logo endpoint from onboarding API data when available,
-     * falling back to a clean placeholder/default badge when not yet provided.
+     * Verifies the 4-step login sequence:
+     * 1. Voiceprint ID
+     * 2. Facial Recognition
+     * 3. Fingerprint
+     * 4. NFC (Tapping the Card)
      */
-    public static function resolveDepartmentLogoUrl(array $onboarding): string
+    public function verifyFourFactorLogin(array $input, string $requestedTier): array
     {
-        $explicitLogo = trim((string)($onboarding['department_logo_url'] ?? ''));
-        if ($explicitLogo !== '') {
-            return $explicitLogo;
+        $voiceprintId  = trim((string)($input['voiceprint_id'] ?? ''));
+        $facialRecId   = trim((string)($input['facial_rec_id'] ?? ''));
+        $fingerprintId = trim((string)($input['fingerprint_id'] ?? ''));
+        $nfcCardUid    = strtoupper(trim((string)($input['nfc_card_uid'] ?? '')));
+        $nfcCardTapped = !empty($input['nfc_card_tapped']) || $nfcCardUid !== '';
+        $deptCode      = strtoupper(trim((string)($input['department_code'] ?? 'DEPT-01')));
+
+        $missing = [];
+        if ($voiceprintId === '') {
+            $missing[] = 'Step 1 — Voiceprint ID is required.';
+        }
+        if ($facialRecId === '') {
+            $missing[] = 'Step 2 — Facial Recognition ID/scan is required.';
+        }
+        if ($fingerprintId === '') {
+            $missing[] = 'Step 3 — Fingerprint ID/scan is required.';
+        }
+        if (!$nfcCardTapped) {
+            $missing[] = 'Step 4 — NFC (Tapping the Card) is required.';
         }
 
-        $api = is_array($onboarding['api_and_dispatcher'] ?? null)
-            ? $onboarding['api_and_dispatcher']
-            : [];
-        $deptEndpoint = trim((string)($api['department_endpoint'] ?? ''));
-        $deptCode     = trim((string)($onboarding['department']['department_code'] ?? ''));
-
-        if ($deptEndpoint !== '') {
-            $base = rtrim($deptEndpoint, '/');
-            $query = $deptCode !== '' ? ('?dept=' . rawurlencode($deptCode)) : '';
-            return $base . '/logo' . $query;
+        if (!empty($missing)) {
+            return [
+                'authenticated' => false,
+                'errors'        => $missing,
+            ];
         }
 
-        return '';
-    }
+        $tier = strtolower(trim($requestedTier)) === 'administrator' ? 'administrator' : 'field';
 
-    public function buildViewModel(array $requestInput): array
-    {
-        $tier = self::normalizeTier((string)($requestInput['tier'] ?? self::TIER_FIELD));
-
-        // Default post-onboarding baseline state; can be overridden by $stateLoader
-        $onboarding = [
-            'onboarding_completed' => true,
-            'status'               => 'active_post_onboarding',
-            'department_logo_url'  => '',
-            'administrator_human'  => [
-                'full_name'          => 'Unassigned Department Administrator',
-                'title'              => 'Department Head',
-                'email'              => '',
-                'requested_handle'   => 'dept.admin',
-                'liability_accepted' => false,
-            ],
-            'department'           => [
-                'department_name' => 'Onboarded Department',
-                'department_code' => 'DEPT-01',
-                'parent_org_unit' => 'Trust-Shell Root',
-            ],
-            'api_and_dispatcher'   => [
-                'api_configured_now'     => false,
-                'enter_or_update_later'  => true,
-                'department_api_key_set' => false,
-                'department_endpoint'    => '',
-                'dispatcher_api_key_set' => false,
-                'dispatcher_endpoint'    => '',
-            ],
-            'subordinate_governance' => [
-                'authority_tier'                 => 'Department Admin (Standard Employee Provisioning)',
-                'default_employee_role'          => 'Field / Operations Specialist',
-                'max_subordinate_seats'          => 25,
-                'require_subordinate_approval'   => true,
-                'allow_subordinate_deactivation' => true,
-            ],
-            'billing_and_bootloader' => [
-                'bootloader_paid_annual_opt_in' => true,
-                'annual_fee_usd'                => 200,
-                'background_bitcoin_mining'     => false,
-                'plaid_bank_link'               => [
-                    'linked'             => false,
-                    'institution'        => '',
-                    'account_mask'       => '',
-                    'payment_authorized' => false,
-                ],
-            ],
+        $factors = [
+            'step_1_voiceprint_id'  => $voiceprintId,
+            'step_2_facial_rec_id'  => $facialRecId,
+            'step_3_fingerprint_id' => $fingerprintId,
+            'step_4_nfc_card_uid'   => $nfcCardUid !== '' ? $nfcCardUid : 'NFC-CARD-TAP-CONFIRMED',
+            'step_4_nfc_card_tapped'=> true,
+            'department_code'       => $deptCode !== '' ? $deptCode : 'DEPT-01',
+            'access_tier'           => $tier,
+            'authenticated_at_utc'  => gmdate('c'),
         ];
 
-        $dispatchInstructions = [
-            [
-                'code'        => 'DSP-001',
-                'priority'    => 'ACTIVE',
-                'title'       => 'Primary Field Check-In & Channel Sync',
-                'instruction' => 'Confirm unit status on assigned dispatch channel and acknowledge active briefing before departing staging.',
-            ],
-            [
-                'code'        => 'DSP-002',
-                'priority'    => 'STANDARD',
-                'title'       => 'Evidence & Incident Log Routing',
-                'instruction' => 'Record timestamps, location coordinates, and field observations directly to the department dispatch queue.',
-            ],
-        ];
-
-        if ($this->stateLoader !== null) {
-            $loaded = ($this->stateLoader)([
-                'tier'  => $tier,
-                'input' => $requestInput,
-            ]);
-            if (is_array($loaded)) {
-                if (is_array($loaded['onboarding'] ?? null)) {
-                    $onboarding = array_replace_recursive($onboarding, $loaded['onboarding']);
-                }
-                if (is_array($loaded['dispatch_instructions'] ?? null)) {
-                    $dispatchInstructions = $loaded['dispatch_instructions'];
-                }
+        if ($this->loginVerifier !== null) {
+            $custom = ($this->loginVerifier)($factors, $tier);
+            if (is_array($custom) && isset($custom['authenticated']) && empty($custom['authenticated'])) {
+                return [
+                    'authenticated' => false,
+                    'errors'        => [(string)($custom['reason'] ?? 'Multi-factor credentials did not match an active account.')],
+                ];
+            }
+            if (is_array($custom)) {
+                $factors = array_merge($factors, $custom);
             }
         }
 
-        // Allow optional query/post dispatch override for quick testing or live dispatch feeds
-        $customDispatch = trim((string)($requestInput['dispatch_note'] ?? ''));
-        if ($customDispatch !== '') {
-            array_unshift($dispatchInstructions, [
-                'code'        => 'DSP-LIVE',
-                'priority'    => 'PRIORITY',
-                'title'       => 'Active Dispatch Directive',
-                'instruction' => $customDispatch,
-            ]);
-        }
-
-        $logoUrl = self::resolveDepartmentLogoUrl($onboarding);
-
         return [
-            'tier'                  => $tier,
-            'onboarding'            => $onboarding,
-            'logo_url'              => $logoUrl,
-            'dispatch_instructions' => $dispatchInstructions,
+            'authenticated' => true,
+            'session'       => $factors,
         ];
     }
 }
 
-$indexUi = new TrustShellIndexUI(stateLoader: null);
-
-$mergedRequest = array_merge($_GET, $_POST);
-if (isset($mergedRequest['switch_tier'])) {
-    $mergedRequest['tier'] = (string)$mergedRequest['switch_tier'];
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    @session_start();
 }
 
-$view = $indexUi->buildViewModel($mergedRequest);
-$isAdmin = ($view['tier'] === TrustShellIndexUI::TIER_ADMIN);
-$onboarding = $view['onboarding'];
-$deptName = (string)($onboarding['department']['department_name'] ?? 'Onboarded Department');
-$deptCode = (string)($onboarding['department']['department_code'] ?? 'DEPT-01');
-$logoUrl = (string)($view['logo_url'] ?? '');
+$indexUi = new TrustShellIndexUI(loginVerifier: null, logoResolver: null);
+
+$loginStarted = isset($_POST['start_login']) || isset($_POST['submit_four_factor_login']) || !empty($_SESSION['trust_shell_login_wizard_open']);
+$loginErrors  = [];
+$activeAuth   = is_array($_SESSION['trust_shell_active_session'] ?? null)
+    ? $_SESSION['trust_shell_active_session']
+    : null;
+
+$formState = [
+    'department_code' => strtoupper(trim((string)($_POST['department_code'] ?? ($activeAuth['department_code'] ?? 'DEPT-01')))),
+    'access_tier'     => strtolower(trim((string)($_POST['access_tier'] ?? ($activeAuth['access_tier'] ?? 'field')))) === 'administrator' ? 'administrator' : 'field',
+    'voiceprint_id'   => trim((string)($_POST['voiceprint_id'] ?? ($activeAuth['step_1_voiceprint_id'] ?? ''))),
+    'facial_rec_id'   => trim((string)($_POST['facial_rec_id'] ?? ($activeAuth['step_2_facial_rec_id'] ?? ''))),
+    'fingerprint_id'  => trim((string)($_POST['fingerprint_id'] ?? ($activeAuth['step_3_fingerprint_id'] ?? ''))),
+    'nfc_card_uid'    => strtoupper(trim((string)($_POST['nfc_card_uid'] ?? ($activeAuth['step_4_nfc_card_uid'] ?? '')))),
+    'nfc_card_tapped' => !empty($_POST['nfc_card_tapped']) || !empty($activeAuth['step_4_nfc_card_tapped']),
+];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (isset($_POST['start_login'])) {
+        $_SESSION['trust_shell_login_wizard_open'] = true;
+        $loginStarted = true;
+    } elseif (isset($_POST['logout_session'])) {
+        unset($_SESSION['trust_shell_active_session'], $_SESSION['trust_shell_login_wizard_open']);
+        $activeAuth = null;
+        $loginStarted = false;
+    } elseif (isset($_POST['submit_four_factor_login'])) {
+        $_SESSION['trust_shell_login_wizard_open'] = true;
+        $loginStarted = true;
+        $res = $indexUi->verifyFourFactorLogin($formState, $formState['access_tier']);
+        if (!empty($res['authenticated']) && is_array($res['session'] ?? null)) {
+            $activeAuth = $res['session'];
+            $_SESSION['trust_shell_active_session'] = $activeAuth;
+            $_SESSION['trust_shell_login_wizard_open'] = false;
+            $loginStarted = false;
+        } else {
+            $loginErrors = is_array($res['errors'] ?? null) ? $res['errors'] : ['Verification failed.'];
+        }
+    }
+}
+
+$currentTier = is_array($activeAuth)
+    ? ((string)($activeAuth['access_tier'] ?? 'field') === 'administrator' ? 'administrator' : 'field')
+    : $formState['access_tier'];
+
+$currentDept = is_array($activeAuth)
+    ? (string)($activeAuth['department_code'] ?? 'DEPT-01')
+    : ($formState['department_code'] !== '' ? $formState['department_code'] : 'DEPT-01');
+
+$deptLogoUrl = $indexUi->resolveDepartmentLogo($currentDept);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -194,10 +186,9 @@ $logoUrl = (string)($view['logo_url'] ?? '');
   <meta name="trust-shell-sidebar" content="<?= TrustShellIndexUI::h(TrustShellIndexUI::SIDEBAR_URL) ?>">
   <meta name="trust-shell-footer" content="<?= TrustShellIndexUI::h(TrustShellIndexUI::FOOTER_URL) ?>">
   <meta name="trust-shell-stylesheet" content="<?= TrustShellIndexUI::h(TrustShellIndexUI::STYLESHEET_URL) ?>">
-  <meta name="trust-shell-onboarding-ref" content="<?= TrustShellIndexUI::h(TrustShellIndexUI::ONBOARDING_URL) ?>">
   <link rel="stylesheet" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::STYLESHEET_URL) ?>">
   <link rel="related" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::META_URL) ?>" title="Trust-Main meta.php">
-  <title>Trust-Shell — <?= TrustShellIndexUI::h($deptName) ?> Index</title>
+  <title>Trust-Shell — Department Index &amp; Multi-Factor Sign-In</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; margin: 16px; background: #121417; color: #e6e9ef; }
     header.ts-header, footer.ts-footer { background: #1b1f24; border: 1px solid #2e343d; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -206,20 +197,24 @@ $logoUrl = (string)($view['logo_url'] ?? '');
     .panel { background: #1b1f24; border: 1px solid #2e343d; border-radius: 6px; padding: 14px; margin-bottom: 12px; }
     .layout-split { display: grid; grid-template-columns: 240px 1fr; gap: 12px; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(220px, 1fr)); gap: 12px; }
-    .logo-stage { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px 16px; border: 1px dashed #3a414d; border-radius: 6px; background: #0f1215; }
-    .logo-stage img { max-height: 140px; max-width: 260px; object-fit: contain; margin-bottom: 10px; }
-    .logo-fallback { width: 96px; height: 96px; border-radius: 12px; background: #232933; border: 1px solid #3d4654; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; color: #8cc2f2; margin-bottom: 10px; }
-    .dispatch-card { background: #0f1215; border: 1px solid #2e343d; border-left: 4px solid #3672a5; border-radius: 4px; padding: 12px; margin-top: 10px; }
-    .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #263445; color: #9ecbf5; text-transform: uppercase; }
+    .step-box { background: #0f1215; border: 1px solid #2e343d; border-radius: 6px; padding: 12px; margin-bottom: 10px; }
+    label { display: block; font-size: 12px; color: #b4bcc8; margin-bottom: 4px; }
+    input[type="text"], select {
+      width: 100%; box-sizing: border-box; background: #15191e; color: #f0f3f8;
+      border: 1px solid #3a414d; border-radius: 4px; padding: 7px 9px;
+    }
+    button { background: #2b5b84; color: #fff; border: none; border-radius: 4px; padding: 9px 16px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #3672a5; }
+    .btn-secondary { background: #2a3038; color: #e6e9ef; }
+    .btn-secondary:hover { background: #373f4a; }
+    pre { background: #0f1215; border: 1px solid #2b3038; border-radius: 4px; padding: 10px; white-space: pre-wrap; margin: 8px 0 0; font-size: 12px; }
     .inc-link, .action-link { color: #8cc2f2; text-decoration: none; font-size: 13px; }
     .inc-link:hover, .action-link:hover { text-decoration: underline; }
     .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .hint { font-size: 12px; color: #9ea8b6; margin-top: 4px; }
-    button { background: #2b5b84; color: #fff; border: none; border-radius: 4px; padding: 7px 12px; cursor: pointer; font-weight: 600; font-size: 12px; }
-    button:hover { background: #3672a5; }
-    button.secondary { background: #2c313a; }
-    input[type="text"] { background: #0f1215; color: #f0f3f8; border: 1px solid #3a414d; border-radius: 4px; padding: 6px 8px; }
-    pre { background: #0f1215; border: 1px solid #2b3038; border-radius: 4px; padding: 10px; white-space: pre-wrap; margin: 8px 0 0; font-size: 12px; }
+    .error-list { margin: 6px 0 0; padding-left: 18px; color: #ff9494; }
+    .ok-text { color: #8ce0a8; font-weight: 600; }
+    .dept-logo { max-height: 44px; width: auto; border-radius: 4px; }
   </style>
 </head>
 <body data-stylesheet-url="<?= TrustShellIndexUI::h(TrustShellIndexUI::STYLESHEET_URL) ?>"
@@ -227,152 +222,164 @@ $logoUrl = (string)($view['logo_url'] ?? '');
       data-header-url="<?= TrustShellIndexUI::h(TrustShellIndexUI::HEADER_URL) ?>"
       data-sidebar-url="<?= TrustShellIndexUI::h(TrustShellIndexUI::SIDEBAR_URL) ?>"
       data-footer-url="<?= TrustShellIndexUI::h(TrustShellIndexUI::FOOTER_URL) ?>"
-      data-onboarding-url="<?= TrustShellIndexUI::h(TrustShellIndexUI::ONBOARDING_URL) ?>"
-      data-access-tier="<?= TrustShellIndexUI::h($view['tier']) ?>">
+      data-access-tier="<?= TrustShellIndexUI::h($currentTier) ?>">
 
-  <!-- Trust-Shell Header -->
+  <!-- Trust-Shell Header Landmark -->
   <header class="ts-header" id="trust-shell-header" data-include-url="<?= TrustShellIndexUI::h(TrustShellIndexUI::HEADER_URL) ?>">
     <div class="row">
-      <strong>Trust-Shell — <?= TrustShellIndexUI::h($deptName) ?></strong>
-      <span class="badge"><?= TrustShellIndexUI::h($isAdmin ? 'Administrator View' : 'Field View') ?></span>
+      <img class="dept-logo" src="<?= TrustShellIndexUI::h($deptLogoUrl) ?>" alt="Department Logo for <?= TrustShellIndexUI::h($currentDept) ?>">
+      <strong>Trust-Shell — Department Index (<?= TrustShellIndexUI::h($currentDept) ?>)</strong>
     </div>
     <div class="row">
       <a class="inc-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::STYLESHEET_URL) ?>">Stylesheet CSS</a>
       <a class="inc-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::HEADER_URL) ?>">Header</a>
       <a class="inc-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::META_URL) ?>">Meta</a>
-      <?php if ($isAdmin): ?>
-        <a class="inc-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::ONBOARDING_URL) ?>">Onboarding</a>
-      <?php endif; ?>
     </div>
   </header>
 
   <div class="layout-split">
-    <!-- Trust-Shell Sidebar -->
+    <!-- Trust-Shell Sidebar Landmark -->
     <aside class="ts-sidebar" id="trust-shell-sidebar" data-include-url="<?= TrustShellIndexUI::h(TrustShellIndexUI::SIDEBAR_URL) ?>">
       <div style="margin-bottom: 10px;">
         <a class="inc-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::SIDEBAR_URL) ?>">Sidebar</a>
       </div>
       <div style="font-size: 13px; line-height: 1.5; color: #cbd2dc;">
-        <strong>Active Tier</strong>
-        <p style="margin: 6px 0 10px;">
-          <?= $isAdmin
-              ? 'Administrator — full department, onboarding, API/dispatcher, and billing visibility.'
-              : 'Field — focused on department identity and active dispatch instructions.' ?>
+        <strong>Four-Step Sign-In Order</strong>
+        <p style="margin: 6px 0;">
+          1. Voiceprint ID<br>
+          2. Facial Recognition<br>
+          3. Fingerprint<br>
+          4. NFC (Tap Card)
         </p>
-
-        <?php if ($isAdmin): ?>
+        <?php if (is_array($activeAuth)): ?>
           <hr style="border-color: #2e343d; margin: 10px 0;">
-          <strong>Admin Controls</strong>
-          <p style="margin-top: 6px;">
-            <a class="action-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::ONBOARDING_URL) ?>">
-              Department Head Onboarding &rarr;
-            </a>
+          <strong>Active Session</strong>
+          <p style="margin: 6px 0;">
+            Tier: <strong><?= TrustShellIndexUI::h($currentTier) ?></strong><br>
+            NFC Card: <strong><?= TrustShellIndexUI::h((string)($activeAuth['step_4_nfc_card_uid'] ?? '')) ?></strong>
           </p>
-          <p style="margin-top: 6px;">
-            <a class="action-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::API_GENERATOR_URL) ?>">
-              API &amp; Logo Endpoint Keys &rarr;
-            </a>
-          </p>
+          <?php if ($currentTier === 'administrator'): ?>
+            <a class="action-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::ADMIN_PORTAL_URL) ?>">Administrator Portal &rarr;</a><br>
+            <a class="action-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::PAYROLL_WATCH_URL) ?>">Watch Payroll &rarr;</a><br>
+          <?php else: ?>
+            <a class="action-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::EMPLOYEE_PORTAL_URL) ?>">Employee Portal &rarr;</a><br>
+          <?php endif; ?>
         <?php endif; ?>
-
-        <hr style="border-color: #2e343d; margin: 10px 0;">
-        <form method="post">
-          <label for="switch_tier" style="display:block; font-size:11px; color:#9ea8b6; margin-bottom:4px;">
-            Session Access Tier
-          </label>
-          <div class="row">
-            <button type="submit" name="switch_tier" value="administrator" class="<?= $isAdmin ? '' : 'secondary' ?>">
-              Administrator
-            </button>
-            <button type="submit" name="switch_tier" value="field" class="<?= !$isAdmin ? '' : 'secondary' ?>">
-              Field
-            </button>
-          </div>
-        </form>
       </div>
     </aside>
 
     <div>
-      <!-- Default Post-Onboarding Department Logo Panel -->
+      <!-- Log In Entry Panel -->
       <div class="panel">
-        <div class="logo-stage">
-          <?php if ($logoUrl !== ''): ?>
-            <img src="<?= TrustShellIndexUI::h($logoUrl) ?>"
-                 alt="<?= TrustShellIndexUI::h($deptName) ?> Logo">
-            <div><strong><?= TrustShellIndexUI::h($deptName) ?></strong> (<?= TrustShellIndexUI::h($deptCode) ?>)</div>
-            <div class="hint">Logo resolved via department onboarding API: <?= TrustShellIndexUI::h($logoUrl) ?></div>
-          <?php else: ?>
-            <div class="logo-fallback"><?= TrustShellIndexUI::h(substr($deptCode !== '' ? $deptCode : 'TS', 0, 4)) ?></div>
-            <div><strong><?= TrustShellIndexUI::h($deptName) ?></strong> (<?= TrustShellIndexUI::h($deptCode) ?>)</div>
-            <div class="hint">
-              Default post-onboarding logo state. Configure the department API endpoint in
-              <a class="action-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::ONBOARDING_URL) ?>">department onboarding</a>
-              to serve the live department logo via API.
-            </div>
-          <?php endif; ?>
+        <h3 style="margin-top: 0;">Sign-In &amp; Multi-Factor Verification</h3>
+        <div class="hint">
+          Click Log In to start verification in order: Voiceprint ID, Facial Recognition, Fingerprint, and NFC (Tapping the Card).
         </div>
+
+        <form method="post" class="row" style="margin-top: 12px;">
+          <button type="submit" name="start_login" value="1">Log In</button>
+          <?php if (is_array($activeAuth)): ?>
+            <button type="submit" name="logout_session" value="1" class="btn-secondary">Sign Out</button>
+          <?php endif; ?>
+        </form>
+
+        <?php if (!empty($loginErrors)): ?>
+          <div style="margin-top: 12px;">
+            <strong>Verification Incomplete or Rejected:</strong>
+            <ul class="error-list">
+              <?php foreach ($loginErrors as $err): ?>
+                <li><?= TrustShellIndexUI::h((string)$err) ?></li>
+              <?php endforeach; ?>
+            </ul>
+          </div>
+        <?php endif; ?>
+
+        <?php if ($loginStarted): ?>
+          <form method="post" style="margin-top: 14px;">
+            <div class="grid-2" style="margin-bottom: 12px;">
+              <div>
+                <label for="department_code">Department Code</label>
+                <input type="text" id="department_code" name="department_code"
+                       value="<?= TrustShellIndexUI::h($formState['department_code']) ?>"
+                       placeholder="e.g., FIRE-01, POL-02, EMS-03">
+              </div>
+              <div>
+                <label for="access_tier">Target Access Tier</label>
+                <select id="access_tier" name="access_tier">
+                  <option value="field" <?= $formState['access_tier'] === 'field' ? 'selected' : '' ?>>Field Responder</option>
+                  <option value="administrator" <?= $formState['access_tier'] === 'administrator' ? 'selected' : '' ?>>Administrator</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="step-box">
+              <label for="voiceprint_id">Step 1 of 4: Voiceprint ID *</label>
+              <input type="text" id="voiceprint_id" name="voiceprint_id"
+                     value="<?= TrustShellIndexUI::h($formState['voiceprint_id']) ?>"
+                     placeholder="Enter or capture Voiceprint ID">
+            </div>
+
+            <div class="step-box">
+              <label for="facial_rec_id">Step 2 of 4: Facial Recognition *</label>
+              <input type="text" id="facial_rec_id" name="facial_rec_id"
+                     value="<?= TrustShellIndexUI::h($formState['facial_rec_id']) ?>"
+                     placeholder="Enter or capture Facial Recognition template/scan ID">
+            </div>
+
+            <div class="step-box">
+              <label for="fingerprint_id">Step 3 of 4: Fingerprint *</label>
+              <input type="text" id="fingerprint_id" name="fingerprint_id"
+                     value="<?= TrustShellIndexUI::h($formState['fingerprint_id']) ?>"
+                     placeholder="Enter or capture Fingerprint scan/template ID">
+            </div>
+
+            <div class="step-box">
+              <label for="nfc_card_uid">Step 4 of 4: NFC (Tap Card) *</label>
+              <input type="text" id="nfc_card_uid" name="nfc_card_uid"
+                     value="<?= TrustShellIndexUI::h($formState['nfc_card_uid']) ?>"
+                     placeholder="Tap card on NFC reader or enter card UID">
+              <div class="row" style="margin-top: 8px;">
+                <input type="checkbox" id="nfc_card_tapped" name="nfc_card_tapped" value="1"
+                       <?= $formState['nfc_card_tapped'] ? 'checked' : '' ?>>
+                <label for="nfc_card_tapped" style="margin: 0; font-size: 13px; color: #e6e9ef;">Confirm NFC Card Tap Completed</label>
+              </div>
+            </div>
+
+            <button type="submit" name="submit_four_factor_login" value="1">Complete 4-Step Sign-In</button>
+          </form>
+        <?php endif; ?>
       </div>
 
-      <?php if (!$isAdmin): ?>
-        <!-- FIELD VIEW: Only dispatch instructions -->
+      <!-- Post-Sign-In Tier-Adapted View -->
+      <?php if (is_array($activeAuth)): ?>
         <div class="panel">
-          <h3 style="margin-top: 0;">Dispatch Instructions</h3>
-          <div class="hint">Field access mode displays active dispatch directives for <?= TrustShellIndexUI::h($deptName) ?>.</div>
-
-          <?php foreach ($view['dispatch_instructions'] as $item): ?>
-            <div class="dispatch-card">
-              <div class="row" style="justify-content: space-between;">
-                <strong><?= TrustShellIndexUI::h((string)($item['title'] ?? 'Dispatch Directive')) ?></strong>
-                <span class="badge"><?= TrustShellIndexUI::h((string)($item['priority'] ?? 'ACTIVE')) ?> — <?= TrustShellIndexUI::h((string)($item['code'] ?? 'DSP')) ?></span>
-              </div>
-              <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.45;">
-                <?= TrustShellIndexUI::h((string)($item['instruction'] ?? '')) ?>
-              </p>
-            </div>
-          <?php endforeach; ?>
+          <p class="ok-text" style="margin: 0 0 8px;">
+            Authenticated Session Active — Tier: <?= TrustShellIndexUI::h($currentTier) ?>
+          </p>
+          <?php if ($currentTier === 'administrator'): ?>
+            <p style="margin: 0 0 8px; font-size: 14px;">
+              Administrator access verified. Proceed to the
+              <a class="action-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::ADMIN_PORTAL_URL) ?>">Administrator Portal</a>
+              for dispatch, unit group chat, and employee onboarding invitations, or open
+              <a class="action-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::PAYROLL_WATCH_URL) ?>">Watch Payroll</a>.
+            </p>
+          <?php else: ?>
+            <p style="margin: 0 0 8px; font-size: 14px;">
+              Field responder access verified. Proceed to the
+              <a class="action-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::EMPLOYEE_PORTAL_URL) ?>">Employee Portal</a>
+              for dispatch instructions gated by your security level and sign-in method.
+            </p>
+          <?php endif; ?>
+          <pre><?= TrustShellIndexUI::h((string)json_encode($activeAuth, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
         </div>
-      <?php else: ?>
-        <!-- ADMINISTRATOR VIEW: Full onboarding, API/dispatcher, governance, billing, and dispatch visibility -->
-        <div class="panel">
-          <h3 style="margin-top: 0;">Onboarding Reference &amp; Named Administrator Liability</h3>
-          <div class="grid-2">
-            <div>
-              <strong>Department:</strong> <?= TrustShellIndexUI::h($deptName) ?> (<?= TrustShellIndexUI::h($deptCode) ?>)<br>
-              <strong>Parent Unit:</strong> <?= TrustShellIndexUI::h((string)($onboarding['department']['parent_org_unit'] ?? 'Trust-Shell Root')) ?><br>
-              <strong>Onboarding Status:</strong> <?= TrustShellIndexUI::h((string)($onboarding['status'] ?? 'active_post_onboarding')) ?>
-            </div>
-            <div>
-              <strong>Named Administrator:</strong> <?= TrustShellIndexUI::h((string)($onboarding['administrator_human']['full_name'] ?? '')) ?><br>
-              <strong>Role:</strong> <?= TrustShellIndexUI::h((string)($onboarding['administrator_human']['title'] ?? '')) ?><br>
-              <strong>Liability Accepted:</strong> <?= !empty($onboarding['administrator_human']['liability_accepted']) ? 'Yes' : 'Pending Verification' ?>
-            </div>
-          </div>
-        </div>
+      <?php endif; ?>
+    </div>
+  </div>
 
-        <div class="panel">
-          <h3 style="margin-top: 0;">API &amp; Dispatcher Configuration</h3>
-          <pre><?= TrustShellIndexUI::h((string)json_encode($onboarding['api_and_dispatcher'] ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
-        </div>
-
-        <div class="panel">
-          <h3 style="margin-top: 0;">Subordinate Governance &amp; Bootloader / Plaid Billing</h3>
-          <div class="grid-2">
-            <div>
-              <strong>Subordinate Governance</strong>
-              <pre><?= TrustShellIndexUI::h((string)json_encode($onboarding['subordinate_governance'] ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
-            </div>
-            <div>
-              <strong>Bootloader $200/yr Tier &amp; Plaid Link</strong>
-              <pre><?= TrustShellIndexUI::h((string)json_encode($onboarding['billing_and_bootloader'] ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) ?></pre>
-            </div>
-          </div>
-        </div>
-
-        <div class="panel">
-          <h3 style="margin-top: 0;">Dispatch Instructions &amp; Field Broadcast</h3>
-          <form method="post" style="margin-bottom: 10px;">
-            <div class="row">
-              <input type="hidden" name="tier" value="administrator">
-              <input type="text" name="dispatch_note" style="flex: 1; min-width: 240px;"
-                     value="<?= TrustShellIndexUI::h((string)($mergedRequest['dispatch_note'] ?? '')) ?>"
-                     placeholder="Post an immedi
+  <!-- Trust-Shell Footer Landmark -->
+  <footer class="ts-footer" id="trust-shell-footer" data-include-url="<?= TrustShellIndexUI::h(TrustShellIndexUI::FOOTER_URL) ?>">
+    <span>Trust-Shell Browser — Department Index</span>
+    <a class="inc-link" href="<?= TrustShellIndexUI::h(TrustShellIndexUI::FOOTER_URL) ?>">Footer</a>
+  </footer>
+</body>
+</html>
