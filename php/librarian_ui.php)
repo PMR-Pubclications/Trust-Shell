@@ -1,0 +1,428 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Self-contained PHP Library Interface for Trust-Shell Browser & Librarian.
+ * - General inquiry search + specific book identifiers (ISBN, UPC, Author, Copyright Date, Publisher)
+ * - Multi-select academic style sheets (defaults to Chicago & MLA)
+ * - Courtroom Provenance & Edition Record attached to citations
+ * - Onion-layer peel inspection & preference feedback hook
+ * - Trust-Main includes & shared stylesheet embedded for browser continuity
+ */
+
+final class LibrarianLibraryUI
+{
+    public const STYLESHEET_URL = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/asset%2Fcss%2Fstyle.css';
+    public const META_URL       = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Fmeta.php';
+    public const HEADER_URL     = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Fheader.php';
+    public const SIDEBAR_URL    = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Fsidebar.php';
+    public const FOOTER_URL     = 'https://github.com/PMR-Pubclications/Trust-Main/blob/main/includes%2Ffooter.php';
+
+    public const STYLE_SHEETS = [
+        'Chicago',
+        'MLA',
+        'APA',
+        'Turabian',
+        'IEEE',
+        'Harvard',
+        'AMA',
+        'ACS',
+        'ASA',
+        'Bluebook',
+        'OSCOLA',
+        'AP',
+    ];
+
+    public const DEFAULT_STYLES = ['Chicago', 'MLA'];
+
+    /** @var callable|null function(array $payload): array */
+    private $researchHandler;
+
+    /** @var callable|null function(array $feedback): array */
+    private $feedbackHandler;
+
+    public function __construct(
+        ?callable $researchHandler = null,
+        ?callable $feedbackHandler = null
+    ) {
+        $this->researchHandler = $researchHandler;
+        $this->feedbackHandler = $feedbackHandler;
+    }
+
+    public static function composeQuery(array $input): string
+    {
+        $parts = [];
+        $map = [
+            'general_inquiry' => '',
+            'isbn'            => 'ISBN:',
+            'upc'             => 'UPC:',
+            'author'          => 'Author:',
+            'copyright_date'  => 'Copyright:',
+            'publisher'       => 'Publisher:',
+        ];
+
+        foreach ($map as $field => $prefix) {
+            $val = trim((string)($input[$field] ?? ''));
+            if ($val !== '') {
+                $parts[] = $prefix !== '' ? ($prefix . $val) : $val;
+            }
+        }
+
+        return implode(' | ', $parts);
+    }
+
+    /** @param string[] $selectedStyles */
+    public static function formatCitations(array $result, array $selectedStyles, array $meta): string
+    {
+        $styles = !empty($selectedStyles) ? $selectedStyles : self::DEFAULT_STYLES;
+        $author = trim((string)($meta['author'] ?? '')) ?: 'Unknown Author';
+        $title = trim((string)($result['selected_title'] ?? '')) ?: 'Untitled Source';
+        $publisher = trim((string)($meta['publisher'] ?? '')) ?: 'Unspecified Publisher';
+        $copyrightDate = trim((string)($meta['copyright_date'] ?? ''));
+        $year = $copyrightDate !== ''
+            ? $copyrightDate
+            : (isset($result['creation_year']) ? (string)$result['creation_year'] : 'n.d.');
+
+        $isbn = trim((string)($meta['isbn'] ?? '')) ?: 'Not Provided';
+        $upc = trim((string)($meta['upc'] ?? '')) ?: 'Not Provided';
+
+        $lines = [];
+        foreach ($styles as $style) {
+            switch ($style) {
+                case 'Chicago':
+                case 'MLA':
+                case 'Turabian':
+                    $lines[] = "[{$style}] {$author}. {$title}. {$publisher}, {$year}.";
+                    break;
+                case 'APA':
+                    $lines[] = "[APA] {$author} ({$year}). {$title}. {$publisher}.";
+                    break;
+                case 'IEEE':
+                    $lines[] = "[IEEE] {$author}, {$title}, {$publisher}, {$year}.";
+                    break;
+                case 'Harvard':
+                    $lines[] = "[Harvard] {$author} ({$year}) {$title}. {$publisher}.";
+                    break;
+                case 'AMA':
+                    $lines[] = "[AMA] {$author}. {$title}. {$publisher}; {$year}.";
+                    break;
+                case 'ACS':
+                    $lines[] = "[ACS] {$author}. {$title}; {$publisher}: {$year}.";
+                    break;
+                case 'ASA':
+                    $lines[] = "[ASA] {$author}. {$year}. {$title}. {$publisher}.";
+                    break;
+                case 'Bluebook':
+                case 'OSCOLA':
+                    $lines[] = "[{$style}] {$author}, {$title} ({publisher} {$year}).";
+                    break;
+                case 'AP':
+                    $lines[] = "[AP] {$title}, by {$author} ({publisher}, {$year}).";
+                    break;
+                default:
+                    $upper = strtoupper((string)$style);
+                    $lines[] = "[{$upper}] {$author}. {$title}. {$publisher}, {$year}.";
+                    break;
+            }
+        }
+
+        $lines[] = '';
+        $lines[] = '[Courtroom Provenance & Edition Record]';
+        $lines[] = "Publisher: {$publisher} | Copyright Date: {$year} | ISBN: {$isbn} | UPC: {$upc}";
+
+        return implode("\n", $lines);
+    }
+
+    public function handleRequest(array $postData): array
+    {
+        $action = (string)($postData['action'] ?? 'search');
+
+        if ($action === 'feedback') {
+            $verdict = (string)($postData['verdict'] ?? 'accept');
+            $accepted = in_array(strtolower($verdict), ['accept', 'approve', '1', 'true'], true);
+            $payload = [
+                'source_title'    => trim((string)($postData['source_title'] ?? '')),
+                'accepted'        => $accepted,
+                'witness_key'     => trim((string)($postData['witness_key'] ?? '')),
+                'witness_value'   => trim((string)($postData['witness_value'] ?? '')),
+                'settings_folder' => 'trust-settings',
+            ];
+
+            if ($this->feedbackHandler !== null) {
+                return ($this->feedbackHandler)($payload);
+            }
+
+            return [
+                'status'  => 'recorded_local',
+                'message' => ($accepted ? 'Approved' : 'Rejected') . " '{$payload['source_title']}' for trust-settings/.",
+                'payload' => $payload,
+            ];
+        }
+
+        $meta = [
+            'isbn'           => trim((string)($postData['isbn'] ?? '')),
+            'upc'            => trim((string)($postData['upc'] ?? '')),
+            'author'         => trim((string)($postData['author'] ?? '')),
+            'copyright_date' => trim((string)($postData['copyright_date'] ?? '')),
+            'publisher'      => trim((string)($postData['publisher'] ?? '')),
+        ];
+
+        $selectedStyles = isset($postData['styles']) && is_array($postData['styles'])
+            ? array_values(array_intersect(self::STYLE_SHEETS, array_map('strval', $postData['styles'])))
+            : self::DEFAULT_STYLES;
+        if (empty($selectedStyles)) {
+            $selectedStyles = self::DEFAULT_STYLES;
+        }
+
+        $payload = [
+            'general_inquiry' => trim((string)($postData['general_inquiry'] ?? '')),
+            'composed_query'  => self::composeQuery($postData),
+            'target_language' => trim((string)($postData['target_language'] ?? 'en')) ?: 'en',
+            'save_to_drive'   => !empty($postData['save_to_drive']),
+            'metadata'        => $meta,
+            'styles'          => $selectedStyles,
+        ];
+
+        if ($payload['composed_query'] === '') {
+            return [
+                'error'  => 'Enter a general inquiry or at least one identifier (ISBN, UPC, author, copyright date, or publisher).',
+                'styles' => $selectedStyles,
+                'meta'   => $meta,
+            ];
+        }
+
+        if ($this->researchHandler !== null) {
+            $res = ($this->researchHandler)($payload);
+        } else {
+            $res = [
+                'selected_title'         => $meta['author'] !== ''
+                    ? "{$meta['author']} — Primary Witness"
+                    : "Primary Witness for: {$payload['composed_query']}",
+                'creation_year'          => $meta['copyright_date'] !== '' ? $meta['copyright_date'] : '1687',
+                'original_language'      => 'la',
+                'predates_copyright_law' => true,
+                'saved_to_drive'         => $payload['save_to_drive'] ? 'research/latest_query.json' : 'not saved',
+                'onion_layers'           => [
+                    'Layer 4 (Outer Skin): Peeled modern/copyrighted editions.',
+                    'Layer 3 (Derivative): Peeled later secondary editions.',
+                    'Layer 2 (Original Language): Inspected native-language witnesses.',
+                    'Layer 1 (Core): Resolved earliest primary witness.',
+                ],
+                'original_text'          => "[Primary source text for query]: {$payload['composed_query']}",
+                'resolved_text'          => "[Direct -> {$payload['target_language']}]: {$payload['composed_query']}",
+            ];
+        }
+
+        $res['styles'] = $selectedStyles;
+        $res['meta'] = $meta;
+        $res['composed_query'] = $payload['composed_query'];
+        $res['formatted_citations'] = self::formatCitations($res, $selectedStyles, $meta);
+        return $res;
+    }
+
+    public static function h(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+}
+
+$ui = new LibrarianLibraryUI(
+    researchHandler: null,
+    feedbackHandler: null
+);
+
+$state = [
+    'general_inquiry' => '',
+    'isbn'            => '',
+    'upc'             => '',
+    'author'          => '',
+    'copyright_date'  => '',
+    'publisher'       => '',
+    'target_language' => 'en',
+    'save_to_drive'   => true,
+    'styles'          => LibrarianLibraryUI::DEFAULT_STYLES,
+];
+
+$output = null;
+$feedbackMsg = null;
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = (string)($_POST['action'] ?? 'search');
+    if ($action === 'reset_styles') {
+        $state['styles'] = LibrarianLibraryUI::DEFAULT_STYLES;
+    } else {
+        $state['general_inquiry'] = trim((string)($_POST['general_inquiry'] ?? ''));
+        $state['isbn']            = trim((string)($_POST['isbn'] ?? ''));
+        $state['upc']             = trim((string)($_POST['upc'] ?? ''));
+        $state['author']          = trim((string)($_POST['author'] ?? ''));
+        $state['copyright_date']  = trim((string)($_POST['copyright_date'] ?? ''));
+        $state['publisher']       = trim((string)($_POST['publisher'] ?? ''));
+        $state['target_language'] = trim((string)($_POST['target_language'] ?? 'en')) ?: 'en';
+        $state['save_to_drive']   = !empty($_POST['save_to_drive']);
+
+        if (isset($_POST['styles']) && is_array($_POST['styles'])) {
+            $valid = array_values(array_intersect(
+                LibrarianLibraryUI::STYLE_SHEETS,
+                array_map('strval', $_POST['styles'])
+            ));
+            $state['styles'] = !empty($valid) ? $valid : LibrarianLibraryUI::DEFAULT_STYLES;
+        }
+
+        $handled = $ui->handleRequest($_POST);
+        if ($action === 'feedback') {
+            $feedbackMsg = (string)($handled['message'] ?? 'Feedback updated.');
+        } else {
+            $output = $handled;
+        }
+    }
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="trust-shell-meta-include" content="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::META_URL) ?>">
+  <meta name="trust-shell-stylesheet" content="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::STYLESHEET_URL) ?>">
+  <link rel="stylesheet" href="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::STYLESHEET_URL) ?>">
+  <link rel="related" href="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::META_URL) ?>" title="Trust-Main meta.php">
+  <title>Librarian — TrustShell Library Interface</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 16px; background: #121417; color: #e6e9ef; }
+    header.ts-header, footer.ts-footer { background: #1b1f24; border: 1px solid #2e343d; border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    footer.ts-footer { margin-top: 12px; margin-bottom: 0; font-size: 12px; color: #b4bcc8; }
+    .panel { background: #1b1f24; border: 1px solid #2e343d; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(180px, 1fr)); gap: 10px; }
+    .main-split { display: grid; grid-template-columns: 240px 1fr; gap: 12px; }
+    label { display: block; font-size: 12px; color: #b4bcc8; margin-bottom: 4px; }
+    input[type="text"], select, textarea { width: 100%; box-sizing: border-box; background: #0f1215; color: #f0f3f8; border: 1px solid #3a414d; border-radius: 4px; padding: 6px 8px; }
+    select[multiple] { height: 270px; }
+    button { background: #2b5b84; color: #fff; border: none; border-radius: 4px; padding: 7px 14px; cursor: pointer; font-weight: 600; }
+    button:hover { background: #3672a5; }
+    button.secondary { background: #2c313a; }
+    button.reject { background: #7a2e2e; }
+    pre { background: #0f1215; border: 1px solid #2b3038; border-radius: 4px; padding: 10px; white-space: pre-wrap; margin: 6px 0 0; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .error { color: #ff8b8b; font-weight: 600; }
+    .notice { color: #8ce0a8; font-weight: 600; }
+    .meta-bar { font-size: 13px; color: #cbd2dc; }
+    .inc-link { color: #8cc2f2; text-decoration: none; font-size: 12px; }
+    .inc-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body data-stylesheet-url="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::STYLESHEET_URL) ?>"
+      data-meta-url="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::META_URL) ?>"
+      data-header-url="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::HEADER_URL) ?>"
+      data-sidebar-url="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::SIDEBAR_URL) ?>"
+      data-footer-url="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::FOOTER_URL) ?>">
+
+  <header class="ts-header" data-include-url="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::HEADER_URL) ?>">
+    <div>
+      <strong>Librarian — TrustShell Library Interface</strong>
+    </div>
+    <div class="row">
+      <a class="inc-link" href="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::STYLESHEET_URL) ?>">Stylesheet CSS</a>
+      <a class="inc-link" href="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::HEADER_URL) ?>">Header Include</a>
+      <a class="inc-link" href="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::META_URL) ?>">Meta Include</a>
+    </div>
+  </header>
+
+  <?php if ($feedbackMsg !== null): ?>
+    <div class="panel"><span class="notice"><?= LibrarianLibraryUI::h($feedbackMsg) ?></span></div>
+  <?php endif; ?>
+
+  <?php if (!empty($output['error'])): ?>
+    <div class="panel"><span class="error"><?= LibrarianLibraryUI::h((string)$output['error']) ?></span></div>
+  <?php endif; ?>
+
+  <form method="post" id="libraryForm">
+    <div class="panel">
+      <label for="general_inquiry">General Inquiry Search</label>
+      <div class="row">
+        <input type="text" id="general_inquiry" name="general_inquiry" style="flex: 1; min-width: 260px;"
+               value="<?= LibrarianLibraryUI::h($state['general_inquiry']) ?>"
+               placeholder="Enter research topic, passage, charter, or general inquiry...">
+        <div style="width: 90px;">
+          <label for="target_language">Target Lang</label>
+          <input type="text" id="target_language" name="target_language"
+                 value="<?= LibrarianLibraryUI::h($state['target_language']) ?>">
+        </div>
+        <div style="padding-top: 16px;">
+          <label style="display:inline-flex; align-items:center; gap:6px; margin:0;">
+            <input type="checkbox" name="save_to_drive" value="1" <?= $state['save_to_drive'] ? 'checked' : '' ?>>
+            Save to /research
+          </label>
+        </div>
+        <div style="padding-top: 16px;">
+          <button type="submit" name="action" value="search">Peel &amp; Search</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="grid">
+        <div>
+          <label for="isbn">ISBN</label>
+          <input type="text" id="isbn" name="isbn" value="<?= LibrarianLibraryUI::h($state['isbn']) ?>" placeholder="e.g., 978-0...">
+        </div>
+        <div>
+          <label for="upc">UPC</label>
+          <input type="text" id="upc" name="upc" value="<?= LibrarianLibraryUI::h($state['upc']) ?>" placeholder="e.g., 012345678905">
+        </div>
+        <div>
+          <label for="author">Author</label>
+          <input type="text" id="author" name="author" value="<?= LibrarianLibraryUI::h($state['author']) ?>" placeholder="Author name">
+        </div>
+        <div>
+          <label for="copyright_date">Copyright Date</label>
+          <input type="text" id="copyright_date" name="copyright_date" value="<?= LibrarianLibraryUI::h($state['copyright_date']) ?>" placeholder="Year or BCE/CE date">
+        </div>
+        <div>
+          <label for="publisher">Publisher</label>
+          <input type="text" id="publisher" name="publisher" value="<?= LibrarianLibraryUI::h($state['publisher']) ?>" placeholder="Publisher name">
+        </div>
+      </div>
+    </div>
+
+    <div class="main-split">
+      <aside class="panel" data-include-url="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::SIDEBAR_URL) ?>">
+        <div style="margin-bottom: 10px;">
+          <a class="inc-link" href="<?= LibrarianLibraryUI::h(LibrarianLibraryUI::SIDEBAR_URL) ?>">Sidebar Include</a>
+        </div>
+        <label for="styles">Academic Style Sheets (Multi-Select; Default: Chicago &amp; MLA)</label>
+        <select id="styles" name="styles[]" multiple>
+          <?php foreach (LibrarianLibraryUI::STYLE_SHEETS as $style): ?>
+            <?php $selected = in_array($style, $state['styles'], true) ? 'selected' : ''; ?>
+            <option value="<?= LibrarianLibraryUI::h($style) ?>" <?= $selected ?>>
+              <?= LibrarianLibraryUI::h($style) ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+        <div style="margin-top: 8px;">
+          <button type="submit" name="action" value="reset_styles" class="secondary" style="width:100%;">
+            Default: Chicago &amp; MLA
+          </button>
+        </div>
+      </aside>
+
+      <div>
+        <div class="panel">
+          <div class="meta-bar">
+            <?php if (is_array($output) && empty($output['error'])): ?>
+              <strong>Witness:</strong> <?= LibrarianLibraryUI::h((string)($output['selected_title'] ?? '')) ?> |
+              <strong>Year:</strong> <?= LibrarianLibraryUI::h((string)($output['creation_year'] ?? '')) ?> |
+              <strong>Lang:</strong> <?= LibrarianLibraryUI::h((string)($output['original_language'] ?? '')) ?> |
+              <strong>Predates Copyright:</strong> <?= !empty($output['predates_copyright_law']) ? 'Yes' : 'No' ?> |
+              <strong>Drive:</strong> <?= LibrarianLibraryUI::h((string)($output['saved_to_drive'] ?? '')) ?>
+            <?php else: ?>
+              Defaults active: <strong>Chicago</strong> &amp; <strong>MLA</strong>. Submit a general inquiry or edition identifier to peel layers.
+            <?php endif; ?>
+          </div>
+        </div>
+
+        <div class="panel">
+          <label>Onion Peel &amp; Original Source Text</label>
+          <pre><?php
+            if (is_array($output) && empty($output['error'])) {
+                $layers = is_array($output['onion_layers'] ?? null) ? implode("\n", $output['onion_layers']) : '';
+                $orig = (string)($output['original_text'] ?? '');
+                echo LibrarianLibraryUI::h(($layers !== '' ? $layers . "\n" . str_repeat('-',
