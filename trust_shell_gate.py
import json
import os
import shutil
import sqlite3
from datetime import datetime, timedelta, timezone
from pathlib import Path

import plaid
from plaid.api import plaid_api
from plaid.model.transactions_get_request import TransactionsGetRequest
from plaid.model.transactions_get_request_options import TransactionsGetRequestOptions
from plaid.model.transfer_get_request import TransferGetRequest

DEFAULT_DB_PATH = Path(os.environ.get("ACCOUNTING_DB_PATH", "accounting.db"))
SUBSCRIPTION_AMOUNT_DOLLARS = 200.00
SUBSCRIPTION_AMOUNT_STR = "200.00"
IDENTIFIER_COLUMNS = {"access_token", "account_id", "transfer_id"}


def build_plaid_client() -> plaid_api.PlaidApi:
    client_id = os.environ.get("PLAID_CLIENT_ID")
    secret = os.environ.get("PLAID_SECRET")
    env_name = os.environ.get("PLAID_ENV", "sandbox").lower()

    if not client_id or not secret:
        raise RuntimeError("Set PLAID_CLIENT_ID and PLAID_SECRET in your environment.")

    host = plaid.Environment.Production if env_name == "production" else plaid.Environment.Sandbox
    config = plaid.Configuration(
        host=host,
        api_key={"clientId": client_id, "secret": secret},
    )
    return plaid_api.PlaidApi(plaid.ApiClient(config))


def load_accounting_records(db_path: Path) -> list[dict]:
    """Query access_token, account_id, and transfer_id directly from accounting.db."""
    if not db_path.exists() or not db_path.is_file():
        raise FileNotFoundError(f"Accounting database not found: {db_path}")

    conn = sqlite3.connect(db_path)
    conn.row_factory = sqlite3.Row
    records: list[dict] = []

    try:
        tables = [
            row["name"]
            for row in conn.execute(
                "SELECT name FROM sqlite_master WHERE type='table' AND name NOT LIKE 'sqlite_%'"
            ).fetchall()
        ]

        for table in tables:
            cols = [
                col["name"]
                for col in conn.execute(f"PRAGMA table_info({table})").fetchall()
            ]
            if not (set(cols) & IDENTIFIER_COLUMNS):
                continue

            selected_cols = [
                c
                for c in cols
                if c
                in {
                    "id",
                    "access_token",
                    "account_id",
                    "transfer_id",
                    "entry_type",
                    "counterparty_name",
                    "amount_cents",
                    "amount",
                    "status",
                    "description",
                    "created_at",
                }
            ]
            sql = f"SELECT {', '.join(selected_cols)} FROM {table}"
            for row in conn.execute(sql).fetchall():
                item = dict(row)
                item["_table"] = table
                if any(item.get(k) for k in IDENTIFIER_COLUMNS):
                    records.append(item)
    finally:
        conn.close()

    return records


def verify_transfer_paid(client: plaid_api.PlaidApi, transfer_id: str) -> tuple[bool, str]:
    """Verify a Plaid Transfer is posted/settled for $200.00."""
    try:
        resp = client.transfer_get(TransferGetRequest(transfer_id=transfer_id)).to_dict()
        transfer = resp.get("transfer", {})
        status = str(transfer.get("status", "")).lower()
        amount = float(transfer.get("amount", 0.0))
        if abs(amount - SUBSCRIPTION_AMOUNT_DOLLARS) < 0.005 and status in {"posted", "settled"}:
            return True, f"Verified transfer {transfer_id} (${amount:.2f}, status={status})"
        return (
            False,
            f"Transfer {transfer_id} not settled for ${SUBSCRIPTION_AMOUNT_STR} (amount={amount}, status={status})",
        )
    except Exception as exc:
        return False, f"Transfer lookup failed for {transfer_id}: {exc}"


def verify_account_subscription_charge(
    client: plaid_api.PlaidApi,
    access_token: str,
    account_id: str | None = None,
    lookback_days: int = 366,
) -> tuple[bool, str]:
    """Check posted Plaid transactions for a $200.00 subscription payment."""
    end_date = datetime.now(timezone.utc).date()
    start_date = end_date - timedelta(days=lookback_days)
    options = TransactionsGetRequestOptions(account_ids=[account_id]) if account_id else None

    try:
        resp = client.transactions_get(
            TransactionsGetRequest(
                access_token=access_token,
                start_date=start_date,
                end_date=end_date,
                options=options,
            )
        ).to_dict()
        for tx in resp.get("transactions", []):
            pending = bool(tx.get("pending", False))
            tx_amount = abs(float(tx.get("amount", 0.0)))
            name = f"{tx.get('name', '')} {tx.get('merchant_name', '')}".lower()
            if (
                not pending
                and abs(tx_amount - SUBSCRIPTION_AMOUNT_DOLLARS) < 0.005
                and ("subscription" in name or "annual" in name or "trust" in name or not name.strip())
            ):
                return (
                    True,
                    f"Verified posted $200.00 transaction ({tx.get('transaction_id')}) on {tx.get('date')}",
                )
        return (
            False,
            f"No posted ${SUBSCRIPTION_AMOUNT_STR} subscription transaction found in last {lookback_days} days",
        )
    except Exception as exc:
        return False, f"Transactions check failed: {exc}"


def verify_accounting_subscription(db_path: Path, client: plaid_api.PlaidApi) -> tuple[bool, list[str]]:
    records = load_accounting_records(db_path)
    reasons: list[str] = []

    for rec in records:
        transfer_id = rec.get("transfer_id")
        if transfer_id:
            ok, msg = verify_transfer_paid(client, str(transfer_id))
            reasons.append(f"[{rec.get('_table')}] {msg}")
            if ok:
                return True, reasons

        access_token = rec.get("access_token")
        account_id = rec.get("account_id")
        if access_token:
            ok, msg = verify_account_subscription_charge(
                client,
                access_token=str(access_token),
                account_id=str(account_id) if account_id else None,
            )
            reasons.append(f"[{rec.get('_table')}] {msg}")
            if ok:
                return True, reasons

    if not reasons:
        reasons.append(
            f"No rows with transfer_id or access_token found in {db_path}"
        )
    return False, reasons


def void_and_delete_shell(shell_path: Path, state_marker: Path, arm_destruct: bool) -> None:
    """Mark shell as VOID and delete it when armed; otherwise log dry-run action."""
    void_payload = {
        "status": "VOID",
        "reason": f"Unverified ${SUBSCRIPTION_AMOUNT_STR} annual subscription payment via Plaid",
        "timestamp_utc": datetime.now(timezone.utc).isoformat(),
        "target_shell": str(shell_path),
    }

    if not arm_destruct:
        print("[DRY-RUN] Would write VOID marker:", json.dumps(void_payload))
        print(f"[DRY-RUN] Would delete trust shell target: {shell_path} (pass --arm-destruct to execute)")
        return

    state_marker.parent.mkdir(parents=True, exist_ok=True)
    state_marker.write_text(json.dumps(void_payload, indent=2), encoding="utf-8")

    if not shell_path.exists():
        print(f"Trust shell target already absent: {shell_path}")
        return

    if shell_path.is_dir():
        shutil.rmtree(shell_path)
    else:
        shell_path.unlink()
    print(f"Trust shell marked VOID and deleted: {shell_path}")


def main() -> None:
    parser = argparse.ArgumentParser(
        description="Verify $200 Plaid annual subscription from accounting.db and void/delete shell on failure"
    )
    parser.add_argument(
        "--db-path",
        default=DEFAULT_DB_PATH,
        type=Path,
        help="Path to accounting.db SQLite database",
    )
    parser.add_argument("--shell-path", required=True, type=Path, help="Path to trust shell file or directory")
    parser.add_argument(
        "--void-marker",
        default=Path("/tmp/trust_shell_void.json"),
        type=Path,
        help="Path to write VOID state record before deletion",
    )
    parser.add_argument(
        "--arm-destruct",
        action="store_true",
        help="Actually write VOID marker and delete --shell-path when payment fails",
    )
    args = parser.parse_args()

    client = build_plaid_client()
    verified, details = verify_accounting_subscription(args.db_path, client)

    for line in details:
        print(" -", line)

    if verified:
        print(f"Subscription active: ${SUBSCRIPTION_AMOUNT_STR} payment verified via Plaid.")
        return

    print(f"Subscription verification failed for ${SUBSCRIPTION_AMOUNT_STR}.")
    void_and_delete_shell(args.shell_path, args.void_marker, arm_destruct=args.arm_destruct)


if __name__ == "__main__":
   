@@ -1,0 +1,149 @@
+import hashlib
+import hmac
+import json
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+REQUIRED_AMOUNT = 200.00
+REQUIRED_CURRENCY = "USD"
+DEFAULT_MAX_AGE_SECONDS = 300
+
+
+def mute_and_exit() -> None:
+    """Render TrustShell completely mute and exit without opening."""
+    sys.exit(1)
+
+
+def self_destruct_shell(shell_root: Path) -> None:
+    """Delete the entire TrustShell codebase from inside the app when tampering is detected."""
+    try:
+        resolved_root = shell_root.resolve()
+        if resolved_root.exists() and resolved_root.is_dir():
+            shutil.rmtree(resolved_root, ignore_errors=True)
+    except Exception:
+        pass
+    mute_and_exit()
+
+
+def verify_shell_integrity(shell_root: Path, manifest_path: Path, integrity_key: str) -> None:
+    if not integrity_key or not shell_root.is_dir() or not manifest_path.is_file():
+        self_destruct_shell(shell_root)
+
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception:
+        self_destruct_shell(shell_root)
+
+    files_map = manifest.get("files")
+    signature = manifest.get("signature")
+    if not isinstance(files_map, dict) or not isinstance(signature, str):
+        self_destruct_shell(shell_root)
+
+    canonical_files = json.dumps(files_map, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    expected_manifest_sig = hmac.new(
+        integrity_key.encode("utf-8"), canonical_files, hashlib.sha256
+    ).hexdigest()
+    if not hmac.compare_digest(expected_manifest_sig, signature):
+        self_destruct_shell(shell_root)
+
+    resolved_root = shell_root.resolve()
+    for rel_path, expected_hash in files_map.items():
+        if not isinstance(rel_path, str) or not isinstance(expected_hash, str):
+            self_destruct_shell(shell_root)
+        target = (resolved_root / rel_path).resolve()
+        if resolved_root not in target.parents or not target.is_file():
+            self_destruct_shell(shell_root)
+        actual_hash = hashlib.sha256(target.read_bytes()).hexdigest()
+        if not hmac.compare_digest(actual_hash.lower(), expected_hash.lower()):
+            self_destruct_shell(shell_root)
+
+
+def verify_relayed_attestation(
+    attestation_json: str,
+    attestation_key: str,
+    max_age_seconds: int = DEFAULT_MAX_AGE_SECONDS,
+) -> None:
+    if not attestation_json or not attestation_key:
+        mute_and_exit()
+
+    try:
+        payload = json.loads(attestation_json)
+    except Exception:
+        mute_and_exit()
+
+    if not isinstance(payload, dict):
+        mute_and_exit()
+
+    provided_sig = payload.get("signature")
+    request_id = payload.get("request_id")
+    status = payload.get("status")
+    currency = payload.get("currency", REQUIRED_CURRENCY)
+    timestamp = payload.get("timestamp")
+    source = payload.get("source", "wardenbot->trustmain->bankerbot")
+
+    try:
+        amount = float(payload.get("amount", 0.0))
+        ts_num = float(timestamp)
+    except Exception:
+        mute_and_exit()
+
+    if not isinstance(provided_sig, str) or not isinstance(request_id, str) or not request_id.strip():
+        mute_and_exit()
+
+    now = time.time()
+    if ts_num > now + 30 or (now - ts_num) > max_age_seconds:
+        mute_and_exit()
+
+    if status != "PAID" or str(currency).upper() != REQUIRED_CURRENCY:
+        mute_and_exit()
+
+    if abs(amount - REQUIRED_AMOUNT) >= 0.005:
+        mute_and_exit()
+
+    unsigned_fields = {
+        "amount": round(amount, 2),
+        "currency": str(currency).upper(),
+        "request_id": request_id,
+        "source": str(source),
+        "status": status,
+        "timestamp": ts_num,
+    }
+    canonical_msg = json.dumps(unsigned_fields, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    expected_sig = hmac.new(
+        attestation_key.encode("utf-8"), canonical_msg, hashlib.sha256
+    ).hexdigest()
+
+    if not hmac.compare_digest(expected_sig.lower(), provided_sig.lower()):
+        mute_and_exit()
+
+
+def enforce_trust_shell_gate(
+    shell_root: Path,
+    manifest_path: Path,
+    attestation_json: str,
+    integrity_key: str,
+    attestation_key: str,
+    max_age_seconds: int = DEFAULT_MAX_AGE_SECONDS,
+) -> None:
+    verify_shell_integrity(shell_root, manifest_path, integrity_key)
+    verify_relayed_attestation(attestation_json, attestation_key, max_age_seconds=max_age_seconds)
+
+
+if __name__ == "__main__":
+    attestation_raw = os.environ.get("TRUST_SHELL_ATTESTATION_JSON", "")
+    attestation_file = os.environ.get("TRUST_SHELL_ATTESTATION_FILE", "")
+    if not attestation_raw and attestation_file:
+        p = Path(attestation_file)
+        if p.is_file():
+            attestation_raw = p.read_text(encoding="utf-8")
+
+    enforce_trust_shell_gate(
+        shell_root=Path(os.environ.get("TRUST_SHELL_ROOT", "./trust_shell")),
+        manifest_path=Path(os.environ.get("TRUST_SHELL_MANIFEST", "./trust_shell_manifest.json")),
+        attestation_json=attestation_raw,
+        integrity_key=os.environ.get("TRUST_SHELL_INTEGRITY_KEY", ""),
+        attestation_key=os.environ.get("TRUST_SHELL_ATTESTATION_KEY", ""),
+    )
