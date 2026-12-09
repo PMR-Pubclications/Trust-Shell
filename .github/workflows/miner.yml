@@ -1,0 +1,49 @@
+name: F2Pool Miner Workflow
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "miner/**"
+      - ".github/workflows/miner.yml"
+  workflow_dispatch:
+
+jobs:
+  run-miner:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./miner
+
+    env:
+      F2POOL_USERNAME: ${{ secrets.F2POOL_USERNAME }}
+      F2POOL_API_SECRET: ${{ secrets.F2POOL_API_SECRET }}
+
+    steps:
+      - name: Checkout Trust-Shell
+        uses: actions/checkout@v4
+
+      - name: Verify F2Pool credentials are present
+        run: |
+          if [ -z "$F2POOL_USERNAME" ] || [ -z "$F2POOL_API_SECRET" ]; then
+            echo "Error: F2POOL_USERNAME or F2POOL_API_SECRET is not set in GitHub Secrets."
+            exit 1
+          fi
+          echo "F2Pool credentials loaded for miner directory."
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install miner dependencies (if present)
+        run: |
+          if [ -f "requirements.txt" ]; then
+            pip install -r requirements.txt
+          fi
+
+      - name: Run miner entrypoint
+        run: |
+          # Replace with your exact entrypoint inside miner/ (e.g., python3 miner.py or ./start.sh)
+          ls -la
