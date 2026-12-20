@@ -1,0 +1,60 @@
+name: Signed Maintenance Handoff
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  handoff:
+    runs-on: ubuntu-latest
+    outputs:
+      jti: ${{ steps.mint_jti.outputs.jti }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Mint handoff JTI
+        id: mint_jti
+        run: |
+          jti=$(python3 -c 'import uuid; print(uuid.uuid4())')
+          echo "jti=${jti}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and sign handoff JSON payload
+        id: sign_handoff
+        env:
+          HANDOFF_JTI: ${{ steps.mint_jti.outputs.jti }}
+          HANDOFF_SIGNING_KEY: ${{ secrets.HANDOFF_SIGNING_KEY }}
+          PREV_RECEIPT_HASH: GENESIS
+        run: |
+          python3 - <<'PY'
+          import hashlib, hmac, json, os, time
+
+          now = int(time.time())
+          payload = {
+              "jti": os.environ["HANDOFF_JTI"],
+              "actor": "operator-id",
+              "from_bot": "diagnostic.handyman_runner",
+              "to_bot": "trust_main.librarian",
+              "scope": ["research:handoff"],
+              "iat": now,
+              "exp": now + 60,
+              "prev_receipt_hash": os.environ["PREV_RECEIPT_HASH"],
+          }
+
+          canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+          key = os.environ["HANDOFF_SIGNING_KEY"].encode("utf-8")
+          sig = hmac.new(key, canonical, hashlib.sha256).hexdigest()
+
+          signed_token = {**payload, "sig": sig}
+          with open("handoff-token.json", "w", encoding="utf-8") as f:
+              json.dump(signed_token, f, indent=2)
+          PY
+
+      - name: Upload signed handoff artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-handoff-token
+          path: handoff-token.json
+          retention-days: 1
